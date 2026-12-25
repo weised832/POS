@@ -1,0 +1,1726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0c0908" />
+  <title>Fries Delight POS</title>
+  <style>
+    /* ===== THEME & RESET ===== */
+    :root {
+      --bg: #0c0908;
+      --panel: #17110f;
+      --card: #211815;
+      --gold: #ffd426;
+      --red: #c81e1e;
+      --green: #16a34a;
+      --blue: #0ea5e9;
+      --cream: #fff7e6;
+      --muted: #b8a894;
+      --border: rgba(255, 212, 38, 0.25);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    input, select, textarea {
+      user-select: text;
+    }
+
+    html, body {
+      height: 100vh;
+      height: 100dvh;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--cream);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* ===== MAIN APP SHELL (SINGLE-SCREEN MOBILE) ===== */
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+      width: 100%;
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 6px 8px calc(10px + env(safe-area-inset-bottom));
+      gap: 6px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* ===== PINNED TOP HEADER ===== */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 5px 9px;
+      flex-shrink: 0;
+      min-height: 50px;
+      position: relative;
+      z-index: 20;
+    }
+
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .logo {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: var(--red);
+      border: 1.5px solid var(--gold);
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-size: 13.5px;
+      font-weight: 900;
+      color: var(--gold);
+      line-height: 1.05;
+      white-space: nowrap;
+    }
+
+    .brand-tag {
+      font-size: 7.5px;
+      color: var(--cream);
+      opacity: 0.78;
+      line-height: 1.1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 165px;
+    }
+
+    .bill-meta {
+      font-size: 9px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 1px;
+      white-space: nowrap;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 3px;
+      background: #0c0908;
+      padding: 2px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .tab {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .tab.active {
+      background: var(--gold);
+      color: #140d0a;
+    }
+
+    /* ===== VIEWS (STRICT DISPLAY NONE / FLEX) ===== */
+    .view {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      flex-direction: column;
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    .view.active {
+      display: flex;
+    }
+
+    /* ===== MULTI-BILL / HELD ORDERS STRIP ===== */
+    .multibill-bar {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px 6px;
+      flex-shrink: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .multibill-bar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .bill-pills {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .bill-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--card);
+      color: var(--cream);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 4px 7px;
+      font-size: 10px;
+      font-weight: 800;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .bill-pill.active {
+      background: var(--gold);
+      color: #140d0a;
+      border-color: var(--gold);
+    }
+
+    .bill-badge {
+      background: rgba(0, 0, 0, 0.35);
+      color: var(--gold);
+      border-radius: 999px;
+      padding: 1px 5px;
+      font-size: 9px;
+      font-weight: 900;
+    }
+
+    .bill-pill.active .bill-badge {
+      background: #140d0a;
+      color: var(--gold);
+    }
+
+    .bill-close {
+      background: transparent;
+      border: none;
+      color: inherit;
+      font-size: 10px;
+      font-weight: 900;
+      line-height: 1;
+      padding: 0 1px;
+      cursor: pointer;
+      opacity: 0.75;
+    }
+
+    .add-bill-btn {
+      background: #2b201b;
+      color: var(--gold);
+      border: 1px solid var(--gold);
+      border-radius: 8px;
+      padding: 4px 9px;
+      font-size: 10px;
+      font-weight: 900;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .add-bill-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* ===== COMPACT 3x3 MENU GRID ===== */
+    .menu-grid {
+      flex: 0.92;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 4px;
+    }
+
+    .menu-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 3px 4px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      text-align: center;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .card-top {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+    }
+
+    .card-emoji {
+      font-size: 14px;
+      line-height: 1;
+      margin-bottom: 1px;
+    }
+
+    .card-title {
+      font-size: 9px;
+      font-weight: 800;
+      line-height: 1.05;
+      color: var(--cream);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      width: 100%;
+    }
+
+    .card-sub {
+      font-size: 7.2px;
+      font-weight: 700;
+      color: var(--gold);
+      line-height: 1;
+      margin-top: 1px;
+    }
+
+    .hf-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3px;
+      width: 100%;
+      flex-shrink: 0;
+    }
+
+    .btn-hf {
+      border: none;
+      border-radius: 6px;
+      padding: 4px 1px;
+      font-weight: 900;
+      font-size: 9px;
+      line-height: 1.05;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-hf:active {
+      transform: scale(0.95);
+    }
+
+    .btn-h {
+      background: #2f231e;
+      color: var(--gold);
+      border: 1px solid rgba(255, 212, 38, 0.35);
+    }
+
+    .btn-f {
+      background: var(--gold);
+      color: #140d0a;
+    }
+
+    .btn-hf small {
+      font-size: 6.5px;
+      opacity: 0.85;
+      font-weight: 800;
+    }
+
+    /* ===== COMPACT 4x1 ADD-ONS STRIP ===== */
+    .addons-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .addon-btn {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 5px 2px;
+      color: var(--cream);
+      font-size: 8.8px;
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      cursor: pointer;
+      min-height: 46px;
+      text-align: center;
+    }
+
+    .addon-btn:active {
+      transform: scale(0.95);
+      border-color: var(--gold);
+    }
+
+    .addon-emoji {
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    .addon-price {
+      color: var(--gold);
+      font-size: 9.5px;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    /* ===== ALWAYS-VISIBLE BOTTOM SELECTED ITEMS DOCK ===== */
+    .bottom-dock {
+      flex: 1.08;
+      min-height: 150px;
+      max-height: 44%;
+      background: var(--panel);
+      border: 2px solid var(--gold);
+      border-radius: 14px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    .dock-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 900;
+      color: var(--gold);
+      flex-shrink: 0;
+    }
+
+    .dock-clear {
+      background: rgba(200, 30, 30, 0.22);
+      border: 1px solid rgba(200, 30, 30, 0.55);
+      color: #fca5a5;
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .selected-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      background: #0c0908;
+      border: 1px solid rgba(255, 212, 38, 0.16);
+      border-radius: 9px;
+      padding: 4px 7px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .sel-empty {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 11px;
+      text-align: center;
+    }
+
+    .sel-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 11.5px;
+    }
+
+    .sel-row:first-child {
+      border-top: none;
+    }
+
+    .sel-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .sel-name {
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sel-meta {
+      font-size: 9.5px;
+      color: var(--muted);
+    }
+
+    .sel-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .mini-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #2b201b;
+      color: var(--gold);
+      font-weight: 900;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .mini-cancel {
+      background: rgba(200, 30, 30, 0.28);
+      border-color: rgba(200, 30, 30, 0.6);
+      color: #fca5a5;
+    }
+
+    .dock-footer {
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 8px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .total-box {
+      background: #211815;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 6px 10px;
+      height: 48px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .total-lbl {
+      font-size: 9px;
+      color: var(--muted);
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .total-val {
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--gold);
+      line-height: 1.15;
+    }
+
+    .done-btn {
+      height: 48px;
+      background: var(--gold);
+      color: #140d0a;
+      border: none;
+      border-radius: 11px;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      cursor: pointer;
+    }
+
+    .done-btn:active {
+      transform: scale(0.97);
+    }
+
+    /* ===== SCROLLABLE EXPENSES & P&L VIEWS ===== */
+    .scroll-box {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-bottom: 14px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .panel h3 {
+      font-size: 13px;
+      font-weight: 900;
+      color: var(--gold);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .form-row {
+      display: grid;
+      gap: 8px;
+    }
+
+    .form-row.two {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    input, select {
+      width: 100%;
+      background: #0c0908;
+      border: 1px solid var(--border);
+      color: var(--cream);
+      border-radius: 9px;
+      padding: 10px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--gold);
+    }
+
+    .full-btn {
+      width: 100%;
+      background: var(--gold);
+      color: #140d0a;
+      border: none;
+      border-radius: 10px;
+      padding: 11px;
+      font-weight: 900;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .full-btn:active {
+      transform: scale(0.98);
+    }
+
+    .full-btn.green {
+      background: var(--green);
+      color: #ffffff;
+    }
+
+    .full-btn.secondary {
+      background: #2b201b;
+      color: var(--cream);
+      border: 1px solid var(--border);
+    }
+
+    /* STRICT DISABLED / READY STATES FOR CONFIRM PAID BUTTON */
+    #confirmPaidBtn:disabled,
+    #confirmPaidBtn:not(.ready-green) {
+      background: #3a3330;
+      color: #9e938c;
+      cursor: not-allowed;
+      opacity: 0.72;
+      transform: none;
+    }
+
+    #confirmPaidBtn.ready-green {
+      background: var(--green);
+      color: #ffffff;
+      cursor: pointer;
+      opacity: 1;
+      box-shadow: 0 0 14px rgba(22, 163, 74, 0.45);
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .stat {
+      background: var(--card);
+      border-radius: 10px;
+      padding: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .stat-k {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .stat-v {
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--gold);
+      margin-top: 2px;
+    }
+
+    .stat-v.profit { color: #4ade80; }
+    .stat-v.loss { color: #f87171; }
+    .stat-v.cash { color: #86efac; }
+    .stat-v.upi { color: #7dd3fc; }
+
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+    }
+
+    .list-item:first-child {
+      border-top: none;
+      padding-top: 2px;
+    }
+
+    .list-main {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .list-sub {
+      color: var(--muted);
+      font-size: 10.5px;
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .icon-del {
+      background: rgba(200, 30, 30, 0.2);
+      border: 1px solid rgba(200, 30, 30, 0.45);
+      color: #fca5a5;
+      border-radius: 7px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .helper-txt {
+      font-size: 10.5px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    /* ===== MODALS ===== */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.82);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px 12px calc(14px + env(safe-area-inset-bottom));
+      z-index: 60;
+    }
+
+    .modal-bg.open {
+      display: flex;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 480px;
+      background: var(--panel);
+      border: 2px solid var(--gold);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .modal h3 {
+      color: var(--gold);
+      font-size: 15px;
+      font-weight: 900;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .flav-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+
+    .pay-choice-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .pay-choice {
+      padding: 14px 8px;
+      border-radius: 12px;
+      border: 2px solid var(--border);
+      background: #211815;
+      color: var(--cream);
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .pay-choice.selected-cash {
+      border-color: #22c55e;
+      background: rgba(22, 163, 74, 0.25);
+      color: #86efac;
+      box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
+    }
+
+    .pay-choice.selected-upi {
+      border-color: #38bdf8;
+      background: rgba(14, 165, 233, 0.25);
+      color: #7dd3fc;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+    }
+
+    .receipt-box {
+      background: #0c0908;
+      border: 1px dashed rgba(255, 212, 38, 0.45);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--cream);
+    }
+
+    /* ===== TOAST ===== */
+    #toast {
+      position: fixed;
+      top: 58px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--gold);
+      color: #140d0a;
+      font-size: 11.5px;
+      font-weight: 900;
+      padding: 7px 14px;
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+      z-index: 90;
+      display: none;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- 1. PINNED TOP HEADER -->
+    <header>
+      <div class="brand-wrap">
+        <div class="logo">🍟</div>
+        <div>
+          <div class="brand-name">Fries Delight</div>
+          <div class="brand-tag">More Than Fries, It's a Loaded Delight!</div>
+          <div class="bill-meta">
+            <span id="hdrBill">#FD-1001</span>
+            <span>•</span>
+            <span id="hdrDate"></span>
+          </div>
+        </div>
+      </div>
+      <div class="tabs">
+        <button type="button" class="tab active" id="tabBtn-pos" onclick="switchTab('pos')">POS</button>
+        <button type="button" class="tab" id="tabBtn-exp" onclick="switchTab('exp')">Exp</button>
+        <button type="button" class="tab" id="tabBtn-pnl" onclick="switchTab('pnl')">P&amp;L</button>
+      </div>
+    </header>
+
+    <!-- VIEW 1: POS -->
+    <section id="view-pos" class="view active">
+      <!-- 2. MULTI-BILL / HELD ORDERS STRIP -->
+      <div class="multibill-bar" aria-label="Concurrent customer bills">
+        <div class="bill-pills" id="billPills"></div>
+        <button type="button" class="add-bill-btn" id="addBillBtn" onclick="createOpenBill()">+ Bill</button>
+      </div>
+
+      <!-- 3. COMPACT 3x3 MENU GRID -->
+      <div class="menu-grid" id="menuGrid"></div>
+
+      <!-- 4. COMPACT ADD-ONS BAR -->
+      <div class="addons-strip" id="addonBar"></div>
+
+      <!-- 5. ALWAYS-VISIBLE SELECTED ITEMS DOCK -->
+      <div class="bottom-dock">
+        <div class="dock-head">
+          <span>SELECTED ITEMS (<span id="cartCount">0</span>) • <span id="dockBillLabel">B1</span></span>
+          <button type="button" class="dock-clear" onclick="clearCart()">Cancel All</button>
+        </div>
+        <div class="selected-list" id="selectedList"></div>
+        <div class="dock-footer">
+          <div class="total-box">
+            <div class="total-lbl">TOTAL PAYABLE</div>
+            <div class="total-val" id="cartTotal">₹0</div>
+          </div>
+          <button type="button" class="done-btn" onclick="openCheckoutModal()">DONE ✓</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: EXPENSES -->
+    <section id="view-exp" class="view">
+      <div class="scroll-box">
+        <div class="panel">
+          <h3>
+            <span>💸 Add Daily Expense</span>
+            <span style="font-size:11px; color:var(--muted);" id="expDateLabel"></span>
+          </h3>
+          <div class="form-row two">
+            <select id="expCat">
+              <option value="Ingredients">Ingredients</option>
+              <option value="Oil / Gas">Oil / Gas</option>
+              <option value="Packaging">Packaging</option>
+              <option value="Staff / Misc">Staff / Misc</option>
+            </select>
+            <input id="expAmt" type="number" inputmode="decimal" placeholder="Amount (₹)" />
+          </div>
+          <div class="form-row">
+            <input id="expNote" type="text" placeholder="Note (e.g. Cheese blocks, Potatoes)" />
+          </div>
+          <button type="button" class="full-btn" onclick="addExpense()">+ Save Expense</button>
+        </div>
+
+        <div class="panel">
+          <h3>
+            <span>Today's Shift Expenses</span>
+            <span style="color:#f87171;" id="expTotalLabel">₹0</span>
+          </h3>
+          <div id="expList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: P&L & LOCAL BACKUPS -->
+    <section id="view-pnl" class="view">
+      <div class="scroll-box">
+        <div class="panel">
+          <h3>
+            <span>📊 Daily P&amp;L</span>
+            <span style="font-size:11px; color:var(--muted);">Shift: <strong style="color:var(--gold);" id="pnlDateLabel"></strong></span>
+          </h3>
+          <div class="stat-grid">
+            <div class="stat">
+              <div class="stat-k">Total Sales</div>
+              <div class="stat-v" id="stSales">₹0</div>
+            </div>
+            <div class="stat">
+              <div class="stat-k">Net Profit</div>
+              <div class="stat-v profit" id="stProfit">₹0</div>
+            </div>
+            <div class="stat">
+              <div class="stat-k">Cash Sales</div>
+              <div class="stat-v cash" id="stCash">₹0</div>
+            </div>
+            <div class="stat">
+              <div class="stat-k">UPI Sales</div>
+              <div class="stat-v upi" id="stUPI">₹0</div>
+            </div>
+            <div class="stat">
+              <div class="stat-k">Total Expenses</div>
+              <div class="stat-v loss" id="stExp">₹0</div>
+            </div>
+            <div class="stat">
+              <div class="stat-k">Bills Count</div>
+              <div class="stat-v" id="stCount">0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>
+            <span>💾 Local Data Safety &amp; Backups</span>
+            <span style="font-size:10px; color:#4ade80;">localStorage</span>
+          </h3>
+          <button type="button" class="full-btn secondary" onclick="exportCSV()">⬇ Export CSV Backup</button>
+          <div class="form-row two">
+            <button type="button" class="full-btn" onclick="exportJSON()">⬇ Export JSON</button>
+            <button type="button" class="full-btn secondary" onclick="triggerImportJSON()">⬆ Import JSON</button>
+          </div>
+          <input id="jsonFileInput" type="file" accept=".json,application/json" style="display:none;" onchange="handleImportJSON(event)" />
+          <div class="helper-txt">
+            All bills, expenses, and held orders are stored locally on this device. Export a JSON backup regularly to protect against clearing browser site data.
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>
+            <span>Recent Bills (This Shift)</span>
+            <span style="font-size:11px; color:var(--muted);" id="billsCountLabel">0 bills</span>
+          </h3>
+          <div id="billList"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- FLAVOR PICKER MODAL -->
+  <div class="modal-bg" id="flavorModal">
+    <div class="modal">
+      <h3 id="flavTitle">Pick Flavor</h3>
+      <div class="flav-row">
+        <button type="button" class="full-btn" onclick="pickFlavor('Chipotle')">Chipotle</button>
+        <button type="button" class="full-btn" onclick="pickFlavor('Tandoori')">Tandoori</button>
+        <button type="button" class="full-btn" onclick="pickFlavor('Peri-Peri')">Peri-Peri</button>
+      </div>
+      <button type="button" class="full-btn secondary" onclick="closeModal('flavorModal')">Cancel</button>
+    </div>
+  </div>
+
+  <!-- STEP 1 CHECKOUT MODAL: STRICT NO DEFAULT PAYMENT MODE -->
+  <div class="modal-bg" id="checkoutModal">
+    <div class="modal">
+      <h3>
+        <span>Confirm Payment Mode</span>
+        <span style="color:var(--gold);" id="payModalTotal">₹0</span>
+      </h3>
+      <div class="helper-txt">Tap <strong>Cash</strong> or <strong>UPI</strong> to unlock the <strong>Confirm Paid</strong> button:</div>
+      <div class="pay-choice-grid">
+        <button type="button" class="pay-choice" data-pay-mode="Cash" aria-pressed="false" onclick="selectCheckoutMode('Cash')">💵 Cash</button>
+        <button type="button" class="pay-choice" data-pay-mode="UPI" aria-pressed="false" onclick="selectCheckoutMode('UPI')">📱 UPI</button>
+      </div>
+      <div class="form-row two">
+        <button type="button" class="full-btn secondary" onclick="closeModal('checkoutModal')">Back</button>
+        <button type="button" class="full-btn" id="confirmPaidBtn" disabled onclick="confirmPaid()">Confirm Paid</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 2 CHECKOUT MODAL: FINAL BILL & WHATSAPP SHARE -->
+  <div class="modal-bg" id="receiptModal">
+    <div class="modal">
+      <h3>
+        <span>🧾 Final Bill</span>
+        <span id="receiptBillId" style="font-size:12px; color:var(--muted);"></span>
+      </h3>
+      <div class="receipt-box" id="receiptSummary"></div>
+      <input id="waPhone" type="tel" inputmode="numeric" maxlength="12" placeholder="Customer WhatsApp (optional, 10 digits)" />
+      <div class="form-row two">
+        <button type="button" class="full-btn green" onclick="sendLastBillWA()">Share on WhatsApp</button>
+        <button type="button" class="full-btn secondary" onclick="copyLastBillText()">Copy / Print Bill</button>
+      </div>
+      <button type="button" class="full-btn secondary" onclick="closeModal('receiptModal')">New Order</button>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast"></div>
+
+  <script>
+    // ===== CONSTANTS =====
+    const MAX_OPEN_BILLS = 8;
+
+    const MENU = [
+      { id: 'classic', name: 'Classic', emoji: '🍟', half: 39, full: 69 },
+      { id: 'periperi', name: 'Peri Peri', emoji: '🌶️', half: 49, full: 79 },
+      { id: 'loaded', name: 'Loaded Fries', emoji: '🧀', half: 59, full: 89 },
+      { id: 'dblcheese', name: 'Double Cheese', emoji: '🧀', half: 79, full: 129 },
+      { id: 'paneer', name: 'Paneer Cheese', emoji: '👑', half: 89, full: 149 },
+      { id: 'chicken', name: 'Chicken Fries', emoji: '🍗', half: 89, full: 149 },
+      { id: 'perichk', name: 'Peri Peri Chicken', emoji: '🌶️', half: 99, full: 159 },
+      { id: 'dblchk', name: 'Double Cheese Chicken', emoji: '🍗', half: 109, full: 169 },
+      { id: 'lollipop', name: 'Loaded Chicken Lollipop', emoji: '👑', half: 119, full: 179 }
+    ];
+
+    const ADDONS = [
+      { id: 'excheese', name: 'Ex Cheese', emoji: '🧀', price: 19 },
+      { id: 'extender', name: 'Ex Tender Chicken', emoji: '🍗', price: 29 },
+      { id: 'lolli1', name: 'Lollipop 1pc', emoji: '➕', price: 29 },
+      { id: 'lolli2', name: 'Lollipop 2pc', emoji: '➕', price: 49 }
+    ];
+
+    const STORAGE_KEYS = {
+      bills: 'fd_pos_bills_v4',
+      expenses: 'fd_pos_expenses_v4',
+      openBills: 'fd_pos_open_bills_v4',
+      activeBillId: 'fd_pos_active_bill_v4',
+      seq: 'fd_pos_seq_v4'
+    };
+
+    // ===== BUSINESS-DATE RULE (4:00 PM - 2:00 AM; < 6:00 AM SHIFTS BACK 1 DAY) =====
+    function getBusinessDate(dateObj) {
+      const d = dateObj ? new Date(dateObj) : new Date();
+      if (d.getHours() < 6) {
+        d.setDate(d.getDate() - 1);
+      }
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return yyyy + '-' + mm + '-' + dd;
+    }
+
+    // ===== SAFE STORAGE HELPERS =====
+    function safeParse(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function makeOpenBill(slotNum) {
+      return {
+        id: 'B' + slotNum,
+        label: 'B' + slotNum,
+        items: [],
+        createdAt: Date.now()
+      };
+    }
+
+    function normalizeOpenBills(rawBills) {
+      if (!Array.isArray(rawBills) || !rawBills.length) {
+        return [makeOpenBill(1)];
+      }
+      return rawBills.slice(0, MAX_OPEN_BILLS).map(function (b, idx) {
+        const slot = idx + 1;
+        return {
+          id: b && b.id ? String(b.id) : ('B' + slot),
+          label: b && b.label ? String(b.label) : ('B' + slot),
+          items: Array.isArray(b && b.items) ? b.items : [],
+          createdAt: b && b.createdAt ? b.createdAt : Date.now()
+        };
+      });
+    }
+
+    const loadedOpenBills = normalizeOpenBills(safeParse(STORAGE_KEYS.openBills, null));
+    const savedActiveId = localStorage.getItem(STORAGE_KEYS.activeBillId);
+    const initialActiveId = loadedOpenBills.some(function (b) { return b.id === savedActiveId; })
+      ? savedActiveId
+      : loadedOpenBills[0].id;
+
+    // ===== APPLICATION STATE =====
+    let checkoutMode = null; // Strictly null whenever DONE modal opens
+    const state = {
+      bills: safeParse(STORAGE_KEYS.bills, []),
+      expenses: safeParse(STORAGE_KEYS.expenses, []),
+      openBills: loadedOpenBills,
+      activeBillId: initialActiveId,
+      seq: Number(localStorage.getItem(STORAGE_KEYS.seq) || '1001') || 1001,
+      lastBill: null
+    };
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.bills, JSON.stringify(state.bills));
+        localStorage.setItem(STORAGE_KEYS.expenses, JSON.stringify(state.expenses));
+        localStorage.setItem(STORAGE_KEYS.openBills, JSON.stringify(state.openBills));
+        localStorage.setItem(STORAGE_KEYS.activeBillId, state.activeBillId);
+        localStorage.setItem(STORAGE_KEYS.seq, String(state.seq));
+      } catch (e) {
+        showToast('Storage full! Export JSON backup.');
+      }
+    }
+
+    // ===== TOAST =====
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () {
+        el.style.display = 'none';
+      }, 1800);
+    }
+
+    // ===== TAB SWITCHING (STRICT DISPLAY NONE / FLEX) =====
+    function switchTab(name) {
+      const tabs = ['pos', 'exp', 'pnl'];
+      for (let i = 0; i < tabs.length; i++) {
+        const t = tabs[i];
+        const btn = document.getElementById('tabBtn-' + t);
+        const view = document.getElementById('view-' + t);
+        if (t === name) {
+          btn.classList.add('active');
+          view.classList.add('active');
+          view.style.display = 'flex';
+        } else {
+          btn.classList.remove('active');
+          view.classList.remove('active');
+          view.style.display = 'none';
+        }
+      }
+      renderAll();
+    }
+
+    // ===== MULTI-BILL MANAGEMENT =====
+    function getActiveBill() {
+      let bill = state.openBills.find(function (b) { return b.id === state.activeBillId; });
+      if (!bill) {
+        if (!state.openBills.length) {
+          state.openBills.push(makeOpenBill(1));
+        }
+        bill = state.openBills[0];
+        state.activeBillId = bill.id;
+      }
+      return bill;
+    }
+
+    function getNextBillLabel() {
+      const used = new Set(state.openBills.map(function (b) { return b.id; }));
+      for (let i = 1; i <= MAX_OPEN_BILLS; i++) {
+        const candidate = 'B' + i;
+        if (!used.has(candidate)) return candidate;
+      }
+      return 'B' + (state.openBills.length + 1);
+    }
+
+    function createOpenBill() {
+      if (state.openBills.length >= MAX_OPEN_BILLS) {
+        showToast('Max ' + MAX_OPEN_BILLS + ' concurrent bills');
+        return;
+      }
+      const nextId = getNextBillLabel();
+      const newBill = {
+        id: nextId,
+        label: nextId,
+        items: [],
+        createdAt: Date.now()
+      };
+      state.openBills.push(newBill);
+      state.activeBillId = newBill.id;
+      saveState();
+      renderAll();
+      showToast('Opened ' + newBill.label);
+    }
+
+    function switchOpenBill(billId) {
+      if (!state.openBills.some(function (b) { return b.id === billId; })) return;
+      state.activeBillId = billId;
+      saveState();
+      renderAll();
+      showToast('Switched to ' + billId);
+    }
+
+    function closeOpenBill(billId, event) {
+      if (event) event.stopPropagation();
+      const target = state.openBills.find(function (b) { return b.id === billId; });
+      if (!target) return;
+
+      if (state.openBills.length === 1) {
+        target.items = [];
+        state.activeBillId = target.id;
+        saveState();
+        renderAll();
+        showToast('Cleared ' + target.label);
+        return;
+      }
+
+      state.openBills = state.openBills.filter(function (b) { return b.id !== billId; });
+      if (state.activeBillId === billId) {
+        state.activeBillId = state.openBills[0].id;
+      }
+      saveState();
+      renderAll();
+      showToast('Closed ' + billId);
+    }
+
+    function renderBillPills() {
+      const pillsEl = document.getElementById('billPills');
+      const addBtn = document.getElementById('addBillBtn');
+      pillsEl.innerHTML = state.openBills.map(function (b) {
+        const count = b.items.reduce(function (s, i) { return s + i.qty; }, 0);
+        const activeClass = b.id === state.activeBillId ? ' active' : '';
+        return (
+          '<button type="button" class="bill-pill' + activeClass + '" onclick="switchOpenBill(\'' + b.id + '\')">' +
+            '<span>' + b.label + '</span>' +
+            '<span class="bill-badge">' + count + '</span>' +
+            '<span class="bill-close" title="Close bill" onclick="closeOpenBill(\'' + b.id + '\', event)">✕</span>' +
+          '</button>'
+        );
+      }).join('');
+
+      addBtn.disabled = state.openBills.length >= MAX_OPEN_BILLS;
+      addBtn.style.opacity = state.openBills.length >= MAX_OPEN_BILLS ? '0.5' : '1';
+    }
+
+    // ===== MENU & ADD-ONS =====
+    function renderMenu() {
+      document.getElementById('menuGrid').innerHTML = MENU.map(function (m) {
+        return (
+          '<div class="menu-card">' +
+            '<div class="card-top">' +
+              '<div class="card-emoji">' + m.emoji + '</div>' +
+              '<div class="card-title">' + m.name + '</div>' +
+            '</div>' +
+            '<div class="hf-row">' +
+              '<button type="button" class="btn-hf btn-h" onclick="onMenuTap(\'' + m.id + '\', \'Half\', ' + m.half + ')"><small>H</small>₹' + m.half + '</button>' +
+              '<button type="button" class="btn-hf btn-f" onclick="onMenuTap(\'' + m.id + '\', \'Full\', ' + m.full + ')"><small>F</small>₹' + m.full + '</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+
+      document.getElementById('addonBar').innerHTML = ADDONS.map(function (a) {
+        return (
+          '<button type="button" class="addon-btn" onclick="addToCart(\'' + a.name + '\', \'Addon\', ' + a.price + ')">' +
+            '<div class="addon-emoji">' + a.emoji + '</div>' +
+            '<div>' + a.name + '</div>' +
+            '<div class="addon-price">₹' + a.price + '</div>' +
+          '</button>'
+        );
+      }).join('');
+    }
+
+    function onMenuTap(id, size, price) {
+      const item = MENU.find(function (x) { return x.id === id; });
+      if (!item) return;
+      addToCart(item.name, size, price);
+    }
+
+    // ===== CART & SELECTED ITEMS DOCK =====
+    function addToCart(name, size, price) {
+      const activeBill = getActiveBill();
+      const key = name + '|' + size;
+      const existing = activeBill.items.find(function (c) { return c.key === key; });
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        activeBill.items.push({ key: key, name: name, size: size, price: price, qty: 1 });
+      }
+      saveState();
+      renderCartDock();
+      showToast(activeBill.label + ': +' + name);
+    }
+
+    function changeQty(idx, delta) {
+      const activeBill = getActiveBill();
+      if (!activeBill.items[idx]) return;
+      activeBill.items[idx].qty += delta;
+      if (activeBill.items[idx].qty <= 0) {
+        activeBill.items.splice(idx, 1);
+      }
+      saveState();
+      renderCartDock();
+    }
+
+    function removeCartItem(idx) {
+      const activeBill = getActiveBill();
+      activeBill.items.splice(idx, 1);
+      saveState();
+      renderCartDock();
+      showToast('Item removed');
+    }
+
+    function clearCart() {
+      const activeBill = getActiveBill();
+      if (!activeBill.items.length) return;
+      activeBill.items = [];
+      saveState();
+      renderCartDock();
+      showToast(activeBill.label + ' cleared');
+    }
+
+    function renderCartDock() {
+      renderBillPills();
+      const activeBill = getActiveBill();
+      let count = 0;
+      let total = 0;
+      for (let i = 0; i < activeBill.items.length; i++) {
+        count += activeBill.items[i].qty;
+        total += activeBill.items[i].qty * activeBill.items[i].price;
+      }
+      document.getElementById('dockBillLabel').textContent = activeBill.label;
+      document.getElementById('cartCount').textContent = count;
+      document.getElementById('cartTotal').textContent = '₹' + total;
+      document.getElementById('payModalTotal').textContent = '₹' + total + ' (' + activeBill.label + ')';
+
+      const listEl = document.getElementById('selectedList');
+      if (!activeBill.items.length) {
+        listEl.innerHTML = '<div class="sel-empty">Tap any item above to add to ' + activeBill.label + '</div>';
+        return;
+      }
+      listEl.innerHTML = activeBill.items.map(function (c, idx) {
+        return (
+          '<div class="sel-row">' +
+            '<div class="sel-info">' +
+              '<div class="sel-name">' + c.name + (c.size !== 'Addon' ? ' (' + c.size + ')' : '') + '</div>' +
+              '<div class="sel-meta">₹' + c.price + ' × ' + c.qty + ' = <strong style="color:var(--gold);">₹' + (c.price * c.qty) + '</strong></div>' +
+            '</div>' +
+            '<div class="sel-actions">' +
+              '<button type="button" class="mini-btn" onclick="changeQty(' + idx + ', -1)">−</button>' +
+              '<strong style="min-width:14px; text-align:center;">' + c.qty + '</strong>' +
+              '<button type="button" class="mini-btn" onclick="changeQty(' + idx + ', 1)">+</button>' +
+              '<button type="button" class="mini-btn mini-cancel" onclick="removeCartItem(' + idx + ')">✕</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+    }
+
+    // ===== STRICT 2-STEP CHECKOUT (NO DEFAULT PAYMENT MODE) =====
+    function openCheckoutModal() {
+      const activeBill = getActiveBill();
+      if (!activeBill.items.length) {
+        showToast('Select items for ' + activeBill.label + ' first!');
+        return;
+      }
+
+      // Reset payment selection strictly to null
+      checkoutMode = null;
+      document.querySelectorAll('[data-pay-mode]').forEach(function (btn) {
+        btn.classList.remove('selected-cash', 'selected-upi');
+        btn.setAttribute('aria-pressed', 'false');
+      });
+
+      const paidBtn = document.getElementById('confirmPaidBtn');
+      paidBtn.disabled = true;
+      paidBtn.classList.remove('ready-green');
+
+      renderCartDock();
+      openModal('checkoutModal');
+    }
+
+    function selectCheckoutMode(mode) {
+      checkoutMode = mode; // 'Cash' or 'UPI'
+      document.querySelectorAll('[data-pay-mode]').forEach(function (btn) {
+        const isCash = btn.getAttribute('data-pay-mode') === 'Cash';
+        const active = btn.getAttribute('data-pay-mode') === mode;
+        btn.classList.toggle('selected-cash', active && isCash);
+        btn.classList.toggle('selected-upi', active && !isCash);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+
+      const paidBtn = document.getElementById('confirmPaidBtn');
+      paidBtn.disabled = false;
+      paidBtn.classList.add('ready-green');
+    }
+
+    function confirmPaid() {
+      if (!checkoutMode) return; // Guard: require explicit Cash or UPI selection
+      const activeBill = getActiveBill();
+      if (!activeBill.items.length) return;
+
+      const now = new Date();
+      const bDate = getBusinessDate(now);
+      const total = activeBill.items.reduce(function (s, i) { return s + i.qty * i.price; }, 0);
+      const id = '#FD-' + state.seq++;
+      const itemsSummary = activeBill.items.map(function (i) {
+        return i.qty + 'x ' + i.name + (i.size !== 'Addon' ? ' (' + i.size + ')' : '');
+      }).join(', ');
+
+      const bill = {
+        id: id,
+        slot: activeBill.label,
+        businessDate: bDate,
+        timestamp: now.toLocaleString('en-IN'),
+        items: activeBill.items.slice(),
+        itemsSummary: itemsSummary,
+        paymentMode: checkoutMode,
+        total: total
+      };
+
+      state.bills.unshift(bill);
+      state.lastBill = bill;
+
+      // Remove completed held bill slot, or clear B1 if it was the last one
+      if (state.openBills.length > 1) {
+        state.openBills = state.openBills.filter(function (b) { return b.id !== activeBill.id; });
+        state.activeBillId = state.openBills[0].id;
+      } else {
+        activeBill.items = [];
+      }
+
+      checkoutMode = null;
+      saveState();
+      renderAll();
+
+      closeModal('checkoutModal');
+      document.getElementById('receiptBillId').textContent = id + ' (' + bill.slot + ') • ' + bDate;
+      document.getElementById('receiptSummary').innerHTML =
+        '<div style="font-size:10.5px; color:var(--muted); margin-bottom:4px;">' + bill.timestamp + '</div>' +
+        bill.items.map(function (i) {
+          return '<div style="display:flex; justify-content:space-between; gap:8px;"><span>' + i.qty + '× ' + i.name + (i.size !== 'Addon' ? ' (' + i.size + ')' : '') + '</span><strong>₹' + (i.price * i.qty) + '</strong></div>';
+        }).join('') +
+        '<div style="border-top:1px dashed rgba(255,212,38,0.4); margin-top:6px; padding-top:6px; display:flex; justify-content:space-between; color:var(--gold); font-size:14px; font-weight:900;">' +
+          '<span>PAID (' + bill.paymentMode + ')</span><span>₹' + bill.total + '</span>' +
+        '</div>';
+
+      document.getElementById('waPhone').value = '';
+      openModal('receiptModal');
+      showToast('Paid ' + id + ' (' + bill.paymentMode + ')');
+    }
+
+    function formatBillText(bill) {
+      const itemsTxt = bill.items.map(function (i) {
+        return '• ' + i.qty + 'x ' + i.name + (i.size !== 'Addon' ? ' (' + i.size + ')' : '') + ' — ₹' + (i.price * i.qty);
+      }).join('\n');
+
+      return [
+        '*FRIES DELIGHT* 🍟',
+        "More Than Fries, It's a Loaded Delight!",
+        'Bill: ' + bill.id + (bill.slot ? ' (' + bill.slot + ')' : ''),
+        'Date: ' + bill.businessDate,
+        '------------------------',
+        itemsTxt,
+        '------------------------',
+        '*Total: ₹' + bill.total + '*',
+        'Paid via: ' + bill.paymentMode,
+        'Thank you for visiting! 🔥'
+      ].join('\n');
+    }
+
+    function sendLastBillWA() {
+      const bill = state.lastBill;
+      if (!bill) return;
+      const digits = document.getElementById('waPhone').value.replace(/\D/g, '');
+      const msg = formatBillText(bill);
+      const target = digits ? ('91' + digits.slice(-10)) : '';
+      window.open('https://wa.me/' + target + '?text=' + encodeURIComponent(msg), '_blank');
+    }
+
+    function copyLastBillText() {
+      const bill = state.lastBill;
+      if (!bill) return;
+      const text = formatBillText(bill);
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('Bill copied for print/share!');
+      } catch (e) {
+        showToast('Unable to copy bill');
+      }
+    }
+
+    // ===== EXPENSES =====
+    function addExpense() {
+      const amtInput = document.getElementById('expAmt');
+      const amt = Number(amtInput.value);
+      if (!amt || amt <= 0) {
+        showToast('Enter a valid amount');
+        return;
+      }
+      const now = new Date();
+      const note = document.getElementById('expNote').value.trim() || '-';
+      const exp = {
+        id: 'EXP-' + Date.now(),
+        businessDate: getBusinessDate(now),
+        timestamp: now.toLocaleString('en-IN'),
+        category: document.getElementById('expCat').value,
+        note: note,
+        amount: amt
+      };
+      state.expenses.unshift(exp);
+      saveState();
+      amtInput.value = '';
+      document.getElementById('expNote').value = '';
+      renderAll();
+      showToast('Expense ₹' + amt + ' saved!');
+    }
+
+    function deleteExpense(id) {
+      state.expenses = state.expenses.filter(function (e) { return e.id !== id; });
+      saveState();
+      renderAll();
+      showToast('Expense deleted');
+    }
+
+    function deleteBill(id) {
+      state.bills = state.bills.filter(function (b) { return b.id !== id; });
+      saveState();
+      renderAll();
+      showToast('Deleted ' + id);
+    }
+
+    // ===== CSV & JSON BACKUP / RESTORE =====
+    function exportCSV() {
+      const rows = ['Type,BusinessDate,Timestamp,ID/Category,Details,Mode,Amount'];
+      state.bills.forEach(function (b) {
+        const details = String(b.itemsSummary || '').replace(/"/g, '""');
+        rows.push('Bill,' + b.businessDate + ',"' + b.timestamp + '",' + b.id + ',"' + details + '",' + b.paymentMode + ',' + b.total);
+      });
+      state.expenses.forEach(function (e) {
+        const note = String(e.note || '').replace(/"/g, '""');
+        rows.push('Expense,' + e.businessDate + ',"' + e.timestamp + '",' + e.category + ',"' + note + '",-, ' + e.amount);
+      });
+      downloadFile(rows.join('\n'), 'fries-delight-' + getBusinessDate() + '.csv', 'text/csv;charset=utf-8;');
+      showToast('CSV exported!');
+    }
+
+    function exportJSON() {
+      const payload = {
+        app: 'Fries Delight POS',
+        exportedAt: new Date().toISOString(),
+        bills: state.bills,
+        expenses: state.expenses,
+        openBills: state.openBills,
+        activeBillId: state.activeBillId,
+        seq: state.seq
+      };
+      downloadFile(JSON.stringify(payload, null, 2), 'fries-delight-backup-' + getBusinessDate() + '.json', 'application/json');
+      showToast('JSON backup exported!');
+    }
+
+    function triggerImportJSON() {
+      document.getElementById('jsonFileInput').click();
+    }
+
+    function handleImportJSON(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parsed = JSON.parse(String(e.target.result || '{}'));
+          if (Array.isArray(parsed.bills)) state.bills = parsed.bills;
+          if (Array.isArray(parsed.expenses)) state.expenses = parsed.expenses;
+          if (Array.isArray(parsed.openBills)) state.openBills = normalizeOpenBills(parsed.openBills);
+          if (parsed.activeBillId && state.openBills.some(function (b) { return b.id === parsed.activeBillId; })) {
+            state.activeBillId = parsed.activeBillId;
+          } else {
+            state.activeBillId = state.openBills[0].id;
+          }
+          if (typeof parsed.seq === 'number' && parsed.seq >= 1001) state.seq = parsed.seq;
+          saveState();
+          renderAll();
+          showToast('JSON backup restored!');
+        } catch (err) {
+          showToast('Invalid JSON backup file');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    function downloadFile(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // ===== MODALS =====
+    function openModal(id) {
+      document.getElementById(id).classList.add('open');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('open');
+    }
+
+    // ===== RENDER ALL =====
+    function renderAll() {
+      const bDate = getBusinessDate();
+      const activeBill = getActiveBill();
+      document.getElementById('hdrBill').textContent = '#FD-' + state.seq + ' · ' + activeBill.label;
+      document.getElementById('hdrDate').textContent = bDate;
+      document.getElementById('expDateLabel').textContent = bDate;
+      document.getElementById('pnlDateLabel').textContent = bDate;
+
+      renderCartDock();
+
+      const tBills = state.bills.filter(function (b) { return b.businessDate === bDate; });
+      const tExp = state.expenses.filter(function (e) { return e.businessDate === bDate; });
+
+      const sales = tBills.reduce(function (s, b) { return s + Number(b.total); }, 0);
+      const cash = tBills.filter(function (b) { return b.paymentMode === 'Cash'; }).reduce(function (s, b) { return s + Number(b.total); }, 0);
+      const upi = tBills.filter(function (b) { return b.paymentMode === 'UPI'; }).reduce(function (s, b) { return s + Number(b.total); }, 0);
+      const expSum = tExp.reduce(function (s, e) { return s + Number(e.amount); }, 0);
+      const profit = sales - expSum;
+
+      document.getElementById('stSales').textContent = '₹' + sales;
+      document.getElementById('stCash').textContent = '₹' + cash;
+      document.getElementById('stUPI').textContent = '₹' + upi;
+      document.getElementById('stExp').textContent = '₹' + expSum.toFixed(0);
+      document.getElementById('expTotalLabel').textContent = '₹' + expSum.toFixed(0);
+
+      const profitEl = document.getElementById('stProfit');
+      profitEl.textContent = (profit < 0 ? '-' : '') + '₹' + Math.abs(profit).toFixed(0);
+      profitEl.className = 'stat-v ' + (profit >= 0 ? 'profit' : 'loss');
+
+      document.getElementById('stCount').textContent = String(tBills.length);
+      document.getElementById('billsCountLabel').textContent = tBills.length + ' bill(s)';
+
+      const expList = document.getElementById('expList');
+      if (!tExp.length) {
+        expList.innerHTML = '<div class="helper-txt" style="text-align:center; padding:12px 0;">No expenses logged for this shift.</div>';
+      } else {
+        expList.innerHTML = tExp.map(function (e) {
+          return (
+            '<div class="list-item">' +
+              '<div class="list-main">' +
+                '<strong>' + e.category + '</strong>' +
+                '<div class="list-sub">' + e.note + '</div>' +
+              '</div>' +
+              '<strong style="color:#f87171;">₹' + Number(e.amount).toFixed(0) + '</strong>' +
+              '<button type="button" class="icon-del" onclick="deleteExpense(\'' + e.id + '\')">✕</button>' +
+            '</div>'
+          );
+        }).join('');
+      }
+
+      const billList = document.getElementById('billList');
+      if (!tBills.length) {
+        billList.innerHTML = '<div class="helper-txt" style="text-align:center; padding:12px 0;">No bills yet for this shift.</div>';
+      } else {
+        billList.innerHTML = tBills.slice(0, 30).map(function (b) {
+          return (
+            '<div class="list-item">' +
+              '<div class="list-main">' +
+                '<strong>' + b.id + '</strong> <span style="font-size:10px; color:' + (b.paymentMode === 'Cash' ? '#86efac' : '#7dd3fc') + ';">(' + b.paymentMode + ')</span>' +
+                '<div class="list-sub">' + b.itemsSummary + '</div>' +
+              '</div>' +
+              '<strong style="color:var(--gold);">₹' + b.total + '</strong>' +
+              '<button type="button" class="icon-del" onclick="deleteBill(\'' + b.id + '\')">✕</button>' +
+            '</div>'
+          );
+        }).join('');
+      }
+    }
+
+    // ===== BOOT =====
+    renderMenu();
+    saveState();
+    switchTab('pos');
+  </script>
+</body>
+</html>
