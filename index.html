@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0c0908" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <title>Fries Delight POS</title>
   <style>
     /* ===== THEME & RESET ===== */
@@ -42,6 +44,101 @@
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
+    /* ===== PIN LOCK OVERLAY ===== */
+    #pinGate {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px calc(18px + env(safe-area-inset-bottom));
+    }
+
+    #pinGate.unlocked {
+      display: none;
+    }
+
+    .pin-card {
+      width: 100%;
+      max-width: 360px;
+      background: var(--panel);
+      border: 2px solid var(--gold);
+      border-radius: 18px;
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      text-align: center;
+    }
+
+    .pin-title {
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--gold);
+    }
+
+    .pin-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .pin-dots {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    .pin-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      border: 2px solid var(--gold);
+      background: transparent;
+    }
+
+    .pin-dot.filled {
+      background: var(--gold);
+    }
+
+    .pin-error {
+      min-height: 16px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #f87171;
+    }
+
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 9px;
+      width: 100%;
+    }
+
+    .key-btn {
+      height: 54px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--cream);
+      font-size: 20px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .key-btn:active {
+      transform: scale(0.95);
+      border-color: var(--gold);
+    }
+
+    .key-btn.action {
+      font-size: 13px;
+      color: var(--gold);
+      background: #2b201b;
+    }
+
     /* ===== MAIN APP SHELL (SINGLE-SCREEN MOBILE) ===== */
     .app {
       display: flex;
@@ -65,11 +162,12 @@
       background: var(--panel);
       border: 1.5px solid var(--border);
       border-radius: 12px;
-      padding: 5px 9px;
+      padding: 5px 8px;
       flex-shrink: 0;
       min-height: 50px;
       position: relative;
       z-index: 20;
+      gap: 6px;
     }
 
     .brand-wrap {
@@ -107,7 +205,7 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 165px;
+      max-width: 145px;
     }
 
     .bill-meta {
@@ -118,6 +216,24 @@
       gap: 4px;
       margin-top: 1px;
       white-space: nowrap;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .lock-btn {
+      background: #2b201b;
+      color: var(--gold);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 11px;
+      font-weight: 900;
+      cursor: pointer;
     }
 
     .tabs {
@@ -134,7 +250,7 @@
       background: transparent;
       color: var(--muted);
       border: none;
-      padding: 7px 10px;
+      padding: 7px 9px;
       border-radius: 7px;
       font-size: 11px;
       font-weight: 800;
@@ -633,7 +749,6 @@
       border: 1px solid var(--border);
     }
 
-    /* STRICT DISABLED / READY STATES FOR CONFIRM PAID BUTTON */
     #confirmPaidBtn:disabled,
     #confirmPaidBtn:not(.ready-green) {
       background: #3a3330;
@@ -820,13 +935,47 @@
       padding: 7px 14px;
       border-radius: 999px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
-      z-index: 90;
+      z-index: 250;
       display: none;
       white-space: nowrap;
     }
   </style>
 </head>
 <body>
+  <!-- PIN LOCK SCREEN (ALWAYS REQUIRED ON OPEN / APP ICON LAUNCH) -->
+  <div id="pinGate" aria-modal="true" role="dialog">
+    <div class="pin-card">
+      <div class="logo" style="width:46px; height:46px; font-size:24px;">🔒</div>
+      <div>
+        <div class="pin-title">Fries Delight POS</div>
+        <div class="pin-sub">Enter 6-digit PIN to unlock</div>
+      </div>
+      <div class="pin-dots" id="pinDots">
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+      </div>
+      <div class="pin-error" id="pinError"></div>
+      <div class="keypad">
+        <button type="button" class="key-btn" onclick="pressPinKey('1')">1</button>
+        <button type="button" class="key-btn" onclick="pressPinKey('2')">2</button>
+        <button type="button" class="key-btn" onclick="pressPinKey('3')">3</button>
+        <button type="button" class="key-btn" onclick="pressPinKey('4')">4</button>
+        <button type="button" class="key-btn" onclick="pressPinKey('5')">5</button>
+        <button type="button" class="key-btn" onclick="pressPinKey('6')">6</button>
+        <button type="button" class="key-btn" onclick="pressPinKey('7')">7</button>
+        <button type="button" class="key-btn" onclick="pressPinKey('8')">8</button>
+        <button type="button" class="key-btn" onclick="pressPinKey('9')">9</button>
+        <button type="button" class="key-btn action" onclick="clearPinInput()">Clear</button>
+        <button type="button" class="key-btn" onclick="pressPinKey('0')">0</button>
+        <button type="button" class="key-btn action" onclick="backspacePin()">⌫</button>
+      </div>
+    </div>
+  </div>
+
   <div class="app">
     <!-- 1. PINNED TOP HEADER -->
     <header>
@@ -842,28 +991,26 @@
           </div>
         </div>
       </div>
-      <div class="tabs">
-        <button type="button" class="tab active" id="tabBtn-pos" onclick="switchTab('pos')">POS</button>
-        <button type="button" class="tab" id="tabBtn-exp" onclick="switchTab('exp')">Exp</button>
-        <button type="button" class="tab" id="tabBtn-pnl" onclick="switchTab('pnl')">P&L</button>
+      <div class="header-right">
+        <button type="button" class="lock-btn" title="Lock POS" onclick="lockApp()">🔒</button>
+        <div class="tabs">
+          <button type="button" class="tab active" id="tabBtn-pos" onclick="switchTab('pos')">POS</button>
+          <button type="button" class="tab" id="tabBtn-exp" onclick="switchTab('exp')">Exp</button>
+          <button type="button" class="tab" id="tabBtn-pnl" onclick="switchTab('pnl')">P&L</button>
+        </div>
       </div>
     </header>
 
     <!-- VIEW 1: POS -->
     <section id="view-pos" class="view active">
-      <!-- 2. MULTI-BILL / HELD ORDERS STRIP -->
       <div class="multibill-bar" aria-label="Concurrent customer bills">
         <div class="bill-pills" id="billPills"></div>
         <button type="button" class="add-bill-btn" id="addBillBtn" onclick="createOpenBill()">+ Bill</button>
       </div>
 
-      <!-- 3. COMPACT 3x3 MENU GRID -->
       <div class="menu-grid" id="menuGrid"></div>
-
-      <!-- 4. COMPACT ADD-ONS BAR -->
       <div class="addons-strip" id="addonBar"></div>
 
-      <!-- 5. ALWAYS-VISIBLE SELECTED ITEMS DOCK -->
       <div class="bottom-dock">
         <div class="dock-head">
           <span>SELECTED ITEMS (<span id="cartCount">0</span>) • <span id="dockBillLabel">B1</span></span>
@@ -913,7 +1060,7 @@
       </div>
     </section>
 
-    <!-- VIEW 3: P&L, DAILY WHATSAPP BACKUP & LOCAL BACKUPS -->
+    <!-- VIEW 3: P&L, DAILY WHATSAPP BACKUP & PIN -->
     <section id="view-pnl" class="view">
       <div class="scroll-box">
         <div class="panel">
@@ -966,18 +1113,14 @@
 
         <div class="panel">
           <h3>
-            <span>💾 Local Data Safety & Backups</span>
-            <span style="font-size:10px; color:#4ade80;">localStorage</span>
+            <span>🔐 App Lock PIN</span>
+            <span style="font-size:10px; color:var(--gold);">Default: 736852</span>
           </h3>
-          <button type="button" class="full-btn secondary" onclick="exportCSV()">⬇ Export CSV Backup</button>
           <div class="form-row two">
-            <button type="button" class="full-btn" onclick="exportJSON()">⬇ Export JSON</button>
-            <button type="button" class="full-btn secondary" onclick="triggerImportJSON()">⬆ Import JSON</button>
+            <input id="newPinInput" type="password" inputmode="numeric" maxlength="6" placeholder="New 6-digit PIN" />
+            <button type="button" class="full-btn secondary" onclick="updatePin()">Update PIN</button>
           </div>
-          <input id="jsonFileInput" type="file" accept=".json,application/json" style="display:none;" onchange="handleImportJSON(event)" />
-          <div class="helper-txt">
-            All bills, expenses, and held orders are stored locally on this device. Export a JSON backup regularly to protect against clearing browser site data.
-          </div>
+          <button type="button" class="full-btn secondary" onclick="lockApp()">Lock POS Now</button>
         </div>
 
         <div class="panel">
@@ -991,7 +1134,7 @@
     </section>
   </div>
 
-  <!-- STEP 1 CHECKOUT MODAL: STRICT NO DEFAULT PAYMENT MODE -->
+  <!-- STEP 1 CHECKOUT MODAL -->
   <div class="modal-bg" id="checkoutModal">
     <div class="modal">
       <h3>
@@ -1027,11 +1170,10 @@
     </div>
   </div>
 
-  <!-- TOAST NOTIFICATION -->
   <div id="toast"></div>
 
   <script>
-    // ===== CONSTANTS =====
+    const DEFAULT_PIN = '736852';
     const MAX_OPEN_BILLS = 8;
 
     const MENU = [
@@ -1059,22 +1201,19 @@
       openBills: 'fd_pos_open_bills_v4',
       activeBillId: 'fd_pos_active_bill_v4',
       seq: 'fd_pos_seq_v4',
-      backupWaPhone: 'fd_pos_backup_wa_v1'
+      backupWaPhone: 'fd_pos_backup_wa_v1',
+      pin: 'fd_pos_pin_v1'
     };
 
-    // ===== BUSINESS-DATE RULE (4:00 PM - 2:00 AM; < 6:00 AM SHIFTS BACK 1 DAY) =====
     function getBusinessDate(dateObj) {
       const d = dateObj ? new Date(dateObj) : new Date();
-      if (d.getHours() < 6) {
-        d.setDate(d.getDate() - 1);
-      }
+      if (d.getHours() < 6) d.setDate(d.getDate() - 1);
       const yyyy = d.getFullYear();
       const mm = String(d.getMonth() + 1).padStart(2, '0');
       const dd = String(d.getDate()).padStart(2, '0');
       return yyyy + '-' + mm + '-' + dd;
     }
 
-    // ===== SAFE STORAGE HELPERS =====
     function safeParse(key, fallback) {
       try {
         const raw = localStorage.getItem(key);
@@ -1085,18 +1224,11 @@
     }
 
     function makeOpenBill(slotNum) {
-      return {
-        id: 'B' + slotNum,
-        label: 'B' + slotNum,
-        items: [],
-        createdAt: Date.now()
-      };
+      return { id: 'B' + slotNum, label: 'B' + slotNum, items: [], createdAt: Date.now() };
     }
 
     function normalizeOpenBills(rawBills) {
-      if (!Array.isArray(rawBills) || !rawBills.length) {
-        return [makeOpenBill(1)];
-      }
+      if (!Array.isArray(rawBills) || !rawBills.length) return [makeOpenBill(1)];
       return rawBills.slice(0, MAX_OPEN_BILLS).map(function (b, idx) {
         const slot = idx + 1;
         return {
@@ -1114,8 +1246,9 @@
       ? savedActiveId
       : loadedOpenBills[0].id;
 
-    // ===== APPLICATION STATE =====
-    let checkoutMode = null; // Strictly null whenever DONE modal opens
+    let checkoutMode = null;
+    let pinBuffer = '';
+
     const state = {
       bills: safeParse(STORAGE_KEYS.bills, []),
       expenses: safeParse(STORAGE_KEYS.expenses, []),
@@ -1123,6 +1256,7 @@
       activeBillId: initialActiveId,
       seq: Number(localStorage.getItem(STORAGE_KEYS.seq) || '1001') || 1001,
       backupWaPhone: localStorage.getItem(STORAGE_KEYS.backupWaPhone) || '',
+      pin: localStorage.getItem(STORAGE_KEYS.pin) || DEFAULT_PIN,
       lastBill: null
     };
 
@@ -1134,24 +1268,86 @@
         localStorage.setItem(STORAGE_KEYS.activeBillId, state.activeBillId);
         localStorage.setItem(STORAGE_KEYS.seq, String(state.seq));
         localStorage.setItem(STORAGE_KEYS.backupWaPhone, state.backupWaPhone);
+        localStorage.setItem(STORAGE_KEYS.pin, state.pin);
       } catch (e) {
-        showToast('Storage full! Export JSON backup.');
+        showToast('Storage limit reached');
       }
     }
 
-    // ===== TOAST =====
+    /* ===== PIN LOCK LOGIC ===== */
+    function renderPinDots() {
+      const dots = document.querySelectorAll('#pinDots .pin-dot');
+      dots.forEach(function (dot, i) {
+        dot.classList.toggle('filled', i < pinBuffer.length);
+      });
+    }
+
+    function pressPinKey(digit) {
+      if (pinBuffer.length >= 6) return;
+      pinBuffer += digit;
+      document.getElementById('pinError').textContent = '';
+      renderPinDots();
+      if (pinBuffer.length === 6) {
+        if (pinBuffer === state.pin) {
+          pinBuffer = '';
+          renderPinDots();
+          document.getElementById('pinGate').classList.add('unlocked');
+          showToast('Unlocked');
+        } else {
+          document.getElementById('pinError').textContent = 'Wrong PIN. Try again.';
+          pinBuffer = '';
+          renderPinDots();
+        }
+      }
+    }
+
+    function backspacePin() {
+      pinBuffer = pinBuffer.slice(0, -1);
+      document.getElementById('pinError').textContent = '';
+      renderPinDots();
+    }
+
+    function clearPinInput() {
+      pinBuffer = '';
+      document.getElementById('pinError').textContent = '';
+      renderPinDots();
+    }
+
+    function lockApp() {
+      pinBuffer = '';
+      document.getElementById('pinError').textContent = '';
+      renderPinDots();
+      document.getElementById('pinGate').classList.remove('unlocked');
+    }
+
+    function updatePin() {
+      const input = document.getElementById('newPinInput');
+      const nextPin = (input.value || '').replace(/\D/g, '');
+      if (nextPin.length !== 6) {
+        showToast('Enter exactly 6 digits');
+        return;
+      }
+      state.pin = nextPin;
+      input.value = '';
+      saveState();
+      showToast('PIN updated!');
+    }
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) lockApp();
+    });
+
+    /* ===== TOAST ===== */
     let toastTimer = null;
     function showToast(msg) {
       const el = document.getElementById('toast');
       el.textContent = msg;
       el.style.display = 'block';
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(function () {
-        el.style.display = 'none';
-      }, 1800);
+      toastTimer = setTimeout(function () { el.style.display = 'none'; }, 1800);
     }
 
-    // ===== TAB SWITCHING (STRICT DISPLAY NONE / FLEX) =====
+    /* ===== TABS ===== */
     function switchTab(name) {
       const tabs = ['pos', 'exp', 'pnl'];
       for (let i = 0; i < tabs.length; i++) {
@@ -1171,13 +1367,11 @@
       renderAll();
     }
 
-    // ===== MULTI-BILL MANAGEMENT =====
+    /* ===== MULTI-BILL ===== */
     function getActiveBill() {
       let bill = state.openBills.find(function (b) { return b.id === state.activeBillId; });
       if (!bill) {
-        if (!state.openBills.length) {
-          state.openBills.push(makeOpenBill(1));
-        }
+        if (!state.openBills.length) state.openBills.push(makeOpenBill(1));
         bill = state.openBills[0];
         state.activeBillId = bill.id;
       }
@@ -1199,12 +1393,7 @@
         return;
       }
       const nextId = getNextBillLabel();
-      const newBill = {
-        id: nextId,
-        label: nextId,
-        items: [],
-        createdAt: Date.now()
-      };
+      const newBill = { id: nextId, label: nextId, items: [], createdAt: Date.now() };
       state.openBills.push(newBill);
       state.activeBillId = newBill.id;
       saveState();
@@ -1224,7 +1413,6 @@
       if (event) event.stopPropagation();
       const target = state.openBills.find(function (b) { return b.id === billId; });
       if (!target) return;
-
       if (state.openBills.length === 1) {
         target.items = [];
         state.activeBillId = target.id;
@@ -1233,11 +1421,8 @@
         showToast('Cleared ' + target.label);
         return;
       }
-
       state.openBills = state.openBills.filter(function (b) { return b.id !== billId; });
-      if (state.activeBillId === billId) {
-        state.activeBillId = state.openBills[0].id;
-      }
+      if (state.activeBillId === billId) state.activeBillId = state.openBills[0].id;
       saveState();
       renderAll();
       showToast('Closed ' + billId);
@@ -1257,12 +1442,11 @@
           '</button>'
         );
       }).join('');
-
       addBtn.disabled = state.openBills.length >= MAX_OPEN_BILLS;
       addBtn.style.opacity = state.openBills.length >= MAX_OPEN_BILLS ? '0.5' : '1';
     }
 
-    // ===== MENU & ADD-ONS =====
+    /* ===== MENU & CART ===== */
     function renderMenu() {
       document.getElementById('menuGrid').innerHTML = MENU.map(function (m) {
         return (
@@ -1296,16 +1480,12 @@
       addToCart(item.name, size, price);
     }
 
-    // ===== CART & SELECTED ITEMS DOCK =====
     function addToCart(name, size, price) {
       const activeBill = getActiveBill();
       const key = name + '|' + size;
       const existing = activeBill.items.find(function (c) { return c.key === key; });
-      if (existing) {
-        existing.qty += 1;
-      } else {
-        activeBill.items.push({ key: key, name: name, size: size, price: price, qty: 1 });
-      }
+      if (existing) existing.qty += 1;
+      else activeBill.items.push({ key: key, name: name, size: size, price: price, qty: 1 });
       saveState();
       renderCartDock();
       showToast(activeBill.label + ': +' + name);
@@ -1315,9 +1495,7 @@
       const activeBill = getActiveBill();
       if (!activeBill.items[idx]) return;
       activeBill.items[idx].qty += delta;
-      if (activeBill.items[idx].qty <= 0) {
-        activeBill.items.splice(idx, 1);
-      }
+      if (activeBill.items[idx].qty <= 0) activeBill.items.splice(idx, 1);
       saveState();
       renderCartDock();
     }
@@ -1376,31 +1554,27 @@
       }).join('');
     }
 
-    // ===== STRICT 2-STEP CHECKOUT (NO DEFAULT PAYMENT MODE) =====
+    /* ===== CHECKOUT ===== */
     function openCheckoutModal() {
       const activeBill = getActiveBill();
       if (!activeBill.items.length) {
         showToast('Select items for ' + activeBill.label + ' first!');
         return;
       }
-
-      // Reset payment selection strictly to null
       checkoutMode = null;
       document.querySelectorAll('[data-pay-mode]').forEach(function (btn) {
         btn.classList.remove('selected-cash', 'selected-upi');
         btn.setAttribute('aria-pressed', 'false');
       });
-
       const paidBtn = document.getElementById('confirmPaidBtn');
       paidBtn.disabled = true;
       paidBtn.classList.remove('ready-green');
-
       renderCartDock();
       openModal('checkoutModal');
     }
 
     function selectCheckoutMode(mode) {
-      checkoutMode = mode; // 'Cash' or 'UPI'
+      checkoutMode = mode;
       document.querySelectorAll('[data-pay-mode]').forEach(function (btn) {
         const isCash = btn.getAttribute('data-pay-mode') === 'Cash';
         const active = btn.getAttribute('data-pay-mode') === mode;
@@ -1408,14 +1582,13 @@
         btn.classList.toggle('selected-upi', active && !isCash);
         btn.setAttribute('aria-pressed', String(active));
       });
-
       const paidBtn = document.getElementById('confirmPaidBtn');
       paidBtn.disabled = false;
       paidBtn.classList.add('ready-green');
     }
 
     function confirmPaid() {
-      if (!checkoutMode) return; // Guard: require explicit Cash or UPI selection
+      if (!checkoutMode) return;
       const activeBill = getActiveBill();
       if (!activeBill.items.length) return;
 
@@ -1441,7 +1614,6 @@
       state.bills.unshift(bill);
       state.lastBill = bill;
 
-      // Remove completed held bill slot, or clear B1 if it was the last one
       if (state.openBills.length > 1) {
         state.openBills = state.openBills.filter(function (b) { return b.id !== activeBill.id; });
         state.activeBillId = state.openBills[0].id;
@@ -1473,7 +1645,6 @@
       const itemsTxt = bill.items.map(function (i) {
         return '• ' + i.qty + 'x ' + i.name + (i.size !== 'Addon' ? ' (' + i.size + ')' : '') + ' — ₹' + (i.price * i.qty);
       }).join('\n');
-
       return [
         '*FRIES DELIGHT* 🍟',
         "More Than Fries, It's a Loaded Delight!",
@@ -1492,9 +1663,8 @@
       const bill = state.lastBill;
       if (!bill) return;
       const digits = document.getElementById('waPhone').value.replace(/\D/g, '');
-      const msg = formatBillText(bill);
       const target = digits ? ('91' + digits.slice(-10)) : '';
-      window.open('https://wa.me/' + target + '?text=' + encodeURIComponent(msg), '_blank');
+      window.open('https://wa.me/' + target + '?text=' + encodeURIComponent(formatBillText(bill)), '_blank');
     }
 
     function copyText(text, successMsg) {
@@ -1520,7 +1690,7 @@
       copyText(formatBillText(bill), 'Bill copied for print/share!');
     }
 
-    // ===== DAILY WHATSAPP BACKUP =====
+    /* ===== DAILY WHATSAPP BACKUP ===== */
     function saveBackupWaPhone() {
       const el = document.getElementById('backupWaPhone');
       state.backupWaPhone = (el.value || '').replace(/\D/g, '').slice(-10);
@@ -1533,7 +1703,6 @@
       const bDate = getBusinessDate();
       const tBills = state.bills.filter(function (b) { return b.businessDate === bDate; });
       const tExp = state.expenses.filter(function (e) { return e.businessDate === bDate; });
-
       const sales = tBills.reduce(function (s, b) { return s + Number(b.total); }, 0);
       const cash = tBills.filter(function (b) { return b.paymentMode === 'Cash'; }).reduce(function (s, b) { return s + Number(b.total); }, 0);
       const upi = tBills.filter(function (b) { return b.paymentMode === 'UPI'; }).reduce(function (s, b) { return s + Number(b.total); }, 0);
@@ -1551,38 +1720,28 @@
         'Expenses: ₹' + expSum.toFixed(0),
         '*Net Profit: ' + (profit < 0 ? '-' : '') + '₹' + Math.abs(profit).toFixed(0) + '*'
       ];
-
       if (tExp.length) {
-        lines.push('------------------------');
-        lines.push('*Expenses:*');
-        tExp.forEach(function (e) {
-          lines.push('• ' + e.category + ' (' + e.note + '): ₹' + Number(e.amount).toFixed(0));
-        });
+        lines.push('------------------------', '*Expenses:*');
+        tExp.forEach(function (e) { lines.push('• ' + e.category + ' (' + e.note + '): ₹' + Number(e.amount).toFixed(0)); });
       }
-
       if (tBills.length) {
-        lines.push('------------------------');
-        lines.push('*Bills:*');
-        tBills.forEach(function (b) {
-          lines.push('• ' + b.id + ' [' + b.paymentMode + '] ₹' + b.total + ' — ' + b.itemsSummary);
-        });
+        lines.push('------------------------', '*Bills:*');
+        tBills.forEach(function (b) { lines.push('• ' + b.id + ' [' + b.paymentMode + '] ₹' + b.total + ' — ' + b.itemsSummary); });
       }
-
       return lines.join('\n');
     }
 
     function sendDailyBackupWA() {
       const digits = (document.getElementById('backupWaPhone').value || state.backupWaPhone || '').replace(/\D/g, '');
       const target = digits ? ('91' + digits.slice(-10)) : '';
-      const msg = buildDailyBackupText();
-      window.open('https://wa.me/' + target + '?text=' + encodeURIComponent(msg), '_blank');
+      window.open('https://wa.me/' + target + '?text=' + encodeURIComponent(buildDailyBackupText()), '_blank');
     }
 
     function copyDailyBackupText() {
       copyText(buildDailyBackupText(), 'Daily report copied!');
     }
 
-    // ===== EXPENSES =====
+    /* ===== EXPENSES & BILLS ===== */
     function addExpense() {
       const amtInput = document.getElementById('expAmt');
       const amt = Number(amtInput.value);
@@ -1592,17 +1751,15 @@
       }
       const now = new Date();
       const note = document.getElementById('expNote').value.trim() || '-';
-      const exp = {
+      state.expenses.unshift({
         id: 'EXP-' + Date.now(),
         businessDate: getBusinessDate(now),
         timestamp: now.toLocaleString('en-IN'),
         category: document.getElementById('expCat').value,
         note: note,
         amount: amt
-      };
-      state.expenses.unshift(exp);
+      });
       saveState();
-
       amtInput.value = '';
       document.getElementById('expNote').value = '';
       renderAll();
@@ -1623,92 +1780,9 @@
       showToast('Deleted ' + id);
     }
 
-    // ===== CSV & JSON BACKUP / RESTORE =====
-    function exportCSV() {
-      const rows = ['Type,BusinessDate,Timestamp,ID/Category,Details,Mode,Amount'];
-      state.bills.forEach(function (b) {
-        const details = String(b.itemsSummary || '').replace(/"/g, '""');
-        rows.push('Bill,' + b.businessDate + ',"' + b.timestamp + '",' + b.id + ',"' + details + '",' + b.paymentMode + ',' + b.total);
-      });
-      state.expenses.forEach(function (e) {
-        const note = String(e.note || '').replace(/"/g, '""');
-        rows.push('Expense,' + e.businessDate + ',"' + e.timestamp + '",' + e.category + ',"' + note + '",-, ' + e.amount);
-      });
-      downloadFile(rows.join('\n'), 'fries-delight-' + getBusinessDate() + '.csv', 'text/csv;charset=utf-8;');
-      showToast('CSV exported!');
-    }
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
-    function exportJSON() {
-      const payload = {
-        app: 'Fries Delight POS',
-        exportedAt: new Date().toISOString(),
-        bills: state.bills,
-        expenses: state.expenses,
-        openBills: state.openBills,
-        activeBillId: state.activeBillId,
-        seq: state.seq,
-        backupWaPhone: state.backupWaPhone
-      };
-      downloadFile(JSON.stringify(payload, null, 2), 'fries-delight-backup-' + getBusinessDate() + '.json', 'application/json');
-      showToast('JSON backup exported!');
-    }
-
-    function triggerImportJSON() {
-      document.getElementById('jsonFileInput').click();
-    }
-
-    function handleImportJSON(event) {
-      const file = event.target.files && event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function (e) {
-        try {
-          const parsed = JSON.parse(String(e.target.result || '{}'));
-          if (Array.isArray(parsed.bills)) state.bills = parsed.bills;
-          if (Array.isArray(parsed.expenses)) state.expenses = parsed.expenses;
-          if (Array.isArray(parsed.openBills)) state.openBills = normalizeOpenBills(parsed.openBills);
-          if (parsed.activeBillId && state.openBills.some(function (b) { return b.id === parsed.activeBillId; })) {
-            state.activeBillId = parsed.activeBillId;
-          } else {
-            state.activeBillId = state.openBills[0].id;
-          }
-          if (typeof parsed.seq === 'number' && parsed.seq >= 1001) state.seq = parsed.seq;
-          if (typeof parsed.backupWaPhone === 'string') {
-            state.backupWaPhone = parsed.backupWaPhone.replace(/\D/g, '').slice(-10);
-          }
-          saveState();
-          renderAll();
-          showToast('JSON backup restored!');
-        } catch (err) {
-          showToast('Invalid JSON backup file');
-        }
-        event.target.value = '';
-      };
-      reader.readAsText(file);
-    }
-
-    function downloadFile(content, filename, mimeType) {
-      const blob = new Blob([content], { type: mimeType });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }
-
-    // ===== MODALS =====
-    function openModal(id) {
-      document.getElementById(id).classList.add('open');
-    }
-
-    function closeModal(id) {
-      document.getElementById(id).classList.remove('open');
-    }
-
-    // ===== RENDER ALL =====
     function renderAll() {
       const bDate = getBusinessDate();
       const activeBill = getActiveBill();
@@ -1718,9 +1792,7 @@
       document.getElementById('pnlDateLabel').textContent = bDate;
 
       const backupWaEl = document.getElementById('backupWaPhone');
-      if (backupWaEl && document.activeElement !== backupWaEl) {
-        backupWaEl.value = state.backupWaPhone;
-      }
+      if (backupWaEl && document.activeElement !== backupWaEl) backupWaEl.value = state.backupWaPhone;
 
       renderCartDock();
 
@@ -1747,43 +1819,32 @@
       document.getElementById('billsCountLabel').textContent = tBills.length + ' bill(s)';
 
       const expList = document.getElementById('expList');
-      if (!tExp.length) {
-        expList.innerHTML = '<div class="helper-txt" style="text-align:center; padding:12px 0;">No expenses logged for this shift.</div>';
-      } else {
-        expList.innerHTML = tExp.map(function (e) {
-          return (
-            '<div class="list-item">' +
-              '<div class="list-main">' +
-                '<strong>' + e.category + '</strong>' +
-                '<div class="list-sub">' + e.note + '</div>' +
-              '</div>' +
-              '<strong style="color:#f87171;">₹' + Number(e.amount).toFixed(0) + '</strong>' +
-              '<button type="button" class="icon-del" onclick="deleteExpense(\'' + e.id + '\')">✕</button>' +
-            '</div>'
-          );
-        }).join('');
-      }
+      expList.innerHTML = !tExp.length
+        ? '<div class="helper-txt" style="text-align:center; padding:12px 0;">No expenses logged for this shift.</div>'
+        : tExp.map(function (e) {
+            return (
+              '<div class="list-item">' +
+                '<div class="list-main"><strong>' + e.category + '</strong><div class="list-sub">' + e.note + '</div></div>' +
+                '<strong style="color:#f87171;">₹' + Number(e.amount).toFixed(0) + '</strong>' +
+                '<button type="button" class="icon-del" onclick="deleteExpense(\'' + e.id + '\')">✕</button>' +
+              '</div>'
+            );
+          }).join('');
 
       const billList = document.getElementById('billList');
-      if (!tBills.length) {
-        billList.innerHTML = '<div class="helper-txt" style="text-align:center; padding:12px 0;">No bills yet for this shift.</div>';
-      } else {
-        billList.innerHTML = tBills.slice(0, 30).map(function (b) {
-          return (
-            '<div class="list-item">' +
-              '<div class="list-main">' +
-                '<strong>' + b.id + '</strong> <span style="font-size:10px; color:' + (b.paymentMode === 'Cash' ? '#86efac' : '#7dd3fc') + ';">(' + b.paymentMode + ')</span>' +
-                '<div class="list-sub">' + b.itemsSummary + '</div>' +
-              '</div>' +
-              '<strong style="color:var(--gold);">₹' + b.total + '</strong>' +
-              '<button type="button" class="icon-del" onclick="deleteBill(\'' + b.id + '\')">✕</button>' +
-            '</div>'
-          );
-        }).join('');
-      }
+      billList.innerHTML = !tBills.length
+        ? '<div class="helper-txt" style="text-align:center; padding:12px 0;">No bills yet for this shift.</div>'
+        : tBills.slice(0, 30).map(function (b) {
+            return (
+              '<div class="list-item">' +
+                '<div class="list-main"><strong>' + b.id + '</strong> <span style="font-size:10px; color:' + (b.paymentMode === 'Cash' ? '#86efac' : '#7dd3fc') + ';">(' + b.paymentMode + ')</span><div class="list-sub">' + b.itemsSummary + '</div></div>' +
+                '<strong style="color:var(--gold);">₹' + b.total + '</strong>' +
+                '<button type="button" class="icon-del" onclick="deleteBill(\'' + b.id + '\')">✕</button>' +
+              '</div>'
+            );
+          }).join('');
     }
 
-    // ===== BOOT =====
     renderMenu();
     saveState();
     switchTab('pos');
