@@ -859,7 +859,7 @@
       <div class="tabs">
         <button type="button" class="tab active" id="tabBtn-pos" onclick="switchTab('pos')">POS</button>
         <button type="button" class="tab" id="tabBtn-exp" onclick="switchTab('exp')">Exp</button>
-        <button type="button" class="tab" id="tabBtn-pnl" onclick="switchTab('pnl')">P&amp;L</button>
+        <button type="button" class="tab" id="tabBtn-pnl" onclick="switchTab('pnl')">P&L</button>
       </div>
     </header>
 
@@ -927,12 +927,12 @@
       </div>
     </section>
 
-    <!-- VIEW 3: P&L & LOCAL BACKUPS -->
+    <!-- VIEW 3: P&L, SHEETS SYNC & LOCAL BACKUPS -->
     <section id="view-pnl" class="view">
       <div class="scroll-box">
         <div class="panel">
           <h3>
-            <span>📊 Daily P&amp;L</span>
+            <span>📊 Daily P&L</span>
             <span style="font-size:11px; color:var(--muted);">Shift: <strong style="color:var(--gold);" id="pnlDateLabel"></strong></span>
           </h3>
           <div class="stat-grid">
@@ -965,7 +965,22 @@
 
         <div class="panel">
           <h3>
-            <span>💾 Local Data Safety &amp; Backups</span>
+            <span>☁️ Google Sheets Auto-Sync</span>
+            <span style="font-size:10px; color:#4ade80;" id="syncStatusBadge">Ready</span>
+          </h3>
+          <input id="webhookInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+          <div class="form-row two">
+            <button type="button" class="full-btn" onclick="saveWebhookUrl()">Save Webhook URL</button>
+            <button type="button" class="full-btn secondary" onclick="testWebhookSync()">Test Sync</button>
+          </div>
+          <div class="helper-txt" id="syncStatusText">
+            Every paid bill and saved expense automatically posts to your Google Sheet tabs (<strong>Bills</strong> & <strong>Expenses</strong>).
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>
+            <span>💾 Local Data Safety & Backups</span>
             <span style="font-size:10px; color:#4ade80;">localStorage</span>
           </h3>
           <button type="button" class="full-btn secondary" onclick="exportCSV()">⬇ Export CSV Backup</button>
@@ -1044,6 +1059,7 @@
 
   <script>
     // ===== CONSTANTS =====
+    const DEFAULT_SHEET_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbyD5SPii_LwY93Dmbn9qReuqsrUi6-sMV7DHjiS4no2BoRR0S8StxPv1wYTHKlnjg_YZw/exec';
     const MAX_OPEN_BILLS = 8;
 
     const MENU = [
@@ -1070,7 +1086,8 @@
       expenses: 'fd_pos_expenses_v4',
       openBills: 'fd_pos_open_bills_v4',
       activeBillId: 'fd_pos_active_bill_v4',
-      seq: 'fd_pos_seq_v4'
+      seq: 'fd_pos_seq_v4',
+      webhookUrl: 'fd_pos_webhook_url_v1'
     };
 
     // ===== BUSINESS-DATE RULE (4:00 PM - 2:00 AM; < 6:00 AM SHIFTS BACK 1 DAY) =====
@@ -1133,6 +1150,7 @@
       openBills: loadedOpenBills,
       activeBillId: initialActiveId,
       seq: Number(localStorage.getItem(STORAGE_KEYS.seq) || '1001') || 1001,
+      webhookUrl: localStorage.getItem(STORAGE_KEYS.webhookUrl) || DEFAULT_SHEET_WEBHOOK_URL,
       lastBill: null
     };
 
@@ -1143,9 +1161,73 @@
         localStorage.setItem(STORAGE_KEYS.openBills, JSON.stringify(state.openBills));
         localStorage.setItem(STORAGE_KEYS.activeBillId, state.activeBillId);
         localStorage.setItem(STORAGE_KEYS.seq, String(state.seq));
+        localStorage.setItem(STORAGE_KEYS.webhookUrl, state.webhookUrl);
       } catch (e) {
         showToast('Storage full! Export JSON backup.');
       }
+    }
+
+    // ===== GOOGLE SHEETS WEBHOOK SYNC =====
+    function setSyncStatus(badge, text, color) {
+      const b = document.getElementById('syncStatusBadge');
+      const t = document.getElementById('syncStatusText');
+      if (b) {
+        b.textContent = badge;
+        b.style.color = color || '#4ade80';
+      }
+      if (t && text) {
+        t.innerHTML = text;
+      }
+    }
+
+    function saveWebhookUrl() {
+      const input = document.getElementById('webhookInput');
+      const url = (input.value || '').trim();
+      state.webhookUrl = url;
+      saveState();
+      if (url) {
+        setSyncStatus('Saved', 'Webhook URL saved. New bills & expenses will auto-sync.', '#4ade80');
+        showToast('Webhook URL saved!');
+      } else {
+        setSyncStatus('Paused', 'Webhook URL cleared. Data stays local only.', '#f87171');
+        showToast('Auto-sync paused');
+      }
+    }
+
+    async function sendToSheet(payload) {
+      const url = (state.webhookUrl || '').trim();
+      if (!url) return false;
+      setSyncStatus('Syncing…', 'Sending ' + (payload.type || 'record') + ' to Google Sheets…', '#ffd426');
+      try {
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const nowStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        setSyncStatus('Synced ✓', 'Last sync sent at <strong>' + nowStr + '</strong> (' + (payload.type || 'data') + ').', '#4ade80');
+        return true;
+      } catch (err) {
+        setSyncStatus('Offline', 'Could not reach Google Sheet. Saved locally on device.', '#f87171');
+        return false;
+      }
+    }
+
+    function testWebhookSync() {
+      if (!state.webhookUrl) {
+        showToast('Paste a webhook URL first!');
+        return;
+      }
+      const now = new Date();
+      sendToSheet({
+        type: 'ping',
+        businessDate: getBusinessDate(now),
+        timestamp: now.toLocaleString('en-IN'),
+        note: 'POS test ping'
+      }).then(function (ok) {
+        showToast(ok ? 'Test ping sent!' : 'Sync failed — check internet');
+      });
     }
 
     // ===== TOAST =====
@@ -1450,6 +1532,22 @@
       state.bills.unshift(bill);
       state.lastBill = bill;
 
+      // Live-sync bill to Google Sheets
+      sendToSheet({
+        type: 'bill',
+        id: bill.id,
+        billId: bill.id,
+        slot: bill.slot,
+        businessDate: bill.businessDate,
+        timestamp: bill.timestamp,
+        itemsSummary: bill.itemsSummary,
+        items: bill.items,
+        paymentMode: bill.paymentMode,
+        mode: bill.paymentMode,
+        total: bill.total,
+        amount: bill.total
+      });
+
       // Remove completed held bill slot, or clear B1 if it was the last one
       if (state.openBills.length > 1) {
         state.openBills = state.openBills.filter(function (b) { return b.id !== activeBill.id; });
@@ -1546,6 +1644,18 @@
       };
       state.expenses.unshift(exp);
       saveState();
+
+      // Live-sync expense to Google Sheets
+      sendToSheet({
+        type: 'expense',
+        id: exp.id,
+        businessDate: exp.businessDate,
+        timestamp: exp.timestamp,
+        category: exp.category,
+        note: exp.note,
+        amount: exp.amount
+      });
+
       amtInput.value = '';
       document.getElementById('expNote').value = '';
       renderAll();
@@ -1589,7 +1699,8 @@
         expenses: state.expenses,
         openBills: state.openBills,
         activeBillId: state.activeBillId,
-        seq: state.seq
+        seq: state.seq,
+        webhookUrl: state.webhookUrl
       };
       downloadFile(JSON.stringify(payload, null, 2), 'fries-delight-backup-' + getBusinessDate() + '.json', 'application/json');
       showToast('JSON backup exported!');
@@ -1615,6 +1726,9 @@
             state.activeBillId = state.openBills[0].id;
           }
           if (typeof parsed.seq === 'number' && parsed.seq >= 1001) state.seq = parsed.seq;
+          if (typeof parsed.webhookUrl === 'string' && parsed.webhookUrl.trim()) {
+            state.webhookUrl = parsed.webhookUrl.trim();
+          }
           saveState();
           renderAll();
           showToast('JSON backup restored!');
@@ -1655,6 +1769,11 @@
       document.getElementById('hdrDate').textContent = bDate;
       document.getElementById('expDateLabel').textContent = bDate;
       document.getElementById('pnlDateLabel').textContent = bDate;
+
+      const webhookEl = document.getElementById('webhookInput');
+      if (webhookEl && document.activeElement !== webhookEl) {
+        webhookEl.value = state.webhookUrl;
+      }
 
       renderCartDock();
 
