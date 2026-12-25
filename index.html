@@ -303,14 +303,6 @@
       width: 100%;
     }
 
-    .card-sub {
-      font-size: 7.2px;
-      font-weight: 700;
-      color: var(--gold);
-      line-height: 1;
-      margin-top: 1px;
-    }
-
     .hf-row {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -774,12 +766,6 @@
       align-items: center;
     }
 
-    .flav-row {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 7px;
-    }
-
     .pay-choice-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -927,7 +913,7 @@
       </div>
     </section>
 
-    <!-- VIEW 3: P&L, SHEETS SYNC & LOCAL BACKUPS -->
+    <!-- VIEW 3: P&L, DAILY WHATSAPP BACKUP & LOCAL BACKUPS -->
     <section id="view-pnl" class="view">
       <div class="scroll-box">
         <div class="panel">
@@ -965,16 +951,16 @@
 
         <div class="panel">
           <h3>
-            <span>☁️ Google Sheets Auto-Sync</span>
-            <span style="font-size:10px; color:#4ade80;" id="syncStatusBadge">Ready</span>
+            <span>📲 Daily WhatsApp Backup</span>
+            <span style="font-size:10px; color:#4ade80;">1-Tap Report</span>
           </h3>
-          <input id="webhookInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+          <input id="backupWaPhone" type="tel" inputmode="numeric" maxlength="12" placeholder="Your WhatsApp number (10 digits, optional)" onchange="saveBackupWaPhone()" />
           <div class="form-row two">
-            <button type="button" class="full-btn" onclick="saveWebhookUrl()">Save Webhook URL</button>
-            <button type="button" class="full-btn secondary" onclick="testWebhookSync()">Test Sync</button>
+            <button type="button" class="full-btn green" onclick="sendDailyBackupWA()">Send Daily Report</button>
+            <button type="button" class="full-btn secondary" onclick="copyDailyBackupText()">Copy Report</button>
           </div>
-          <div class="helper-txt" id="syncStatusText">
-            Every paid bill and saved expense automatically posts to your Google Sheet tabs (<strong>Bills</strong> & <strong>Expenses</strong>).
+          <div class="helper-txt">
+            Sends today's shift summary (sales, Cash/UPI split, expenses, net profit, and bill list) straight to your WhatsApp.
           </div>
         </div>
 
@@ -1003,19 +989,6 @@
         </div>
       </div>
     </section>
-  </div>
-
-  <!-- FLAVOR PICKER MODAL -->
-  <div class="modal-bg" id="flavorModal">
-    <div class="modal">
-      <h3 id="flavTitle">Pick Flavor</h3>
-      <div class="flav-row">
-        <button type="button" class="full-btn" onclick="pickFlavor('Chipotle')">Chipotle</button>
-        <button type="button" class="full-btn" onclick="pickFlavor('Tandoori')">Tandoori</button>
-        <button type="button" class="full-btn" onclick="pickFlavor('Peri-Peri')">Peri-Peri</button>
-      </div>
-      <button type="button" class="full-btn secondary" onclick="closeModal('flavorModal')">Cancel</button>
-    </div>
   </div>
 
   <!-- STEP 1 CHECKOUT MODAL: STRICT NO DEFAULT PAYMENT MODE -->
@@ -1059,7 +1032,6 @@
 
   <script>
     // ===== CONSTANTS =====
-    const DEFAULT_SHEET_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbyD5SPii_LwY93Dmbn9qReuqsrUi6-sMV7DHjiS4no2BoRR0S8StxPv1wYTHKlnjg_YZw/exec';
     const MAX_OPEN_BILLS = 8;
 
     const MENU = [
@@ -1087,7 +1059,7 @@
       openBills: 'fd_pos_open_bills_v4',
       activeBillId: 'fd_pos_active_bill_v4',
       seq: 'fd_pos_seq_v4',
-      webhookUrl: 'fd_pos_webhook_url_v1'
+      backupWaPhone: 'fd_pos_backup_wa_v1'
     };
 
     // ===== BUSINESS-DATE RULE (4:00 PM - 2:00 AM; < 6:00 AM SHIFTS BACK 1 DAY) =====
@@ -1150,7 +1122,7 @@
       openBills: loadedOpenBills,
       activeBillId: initialActiveId,
       seq: Number(localStorage.getItem(STORAGE_KEYS.seq) || '1001') || 1001,
-      webhookUrl: localStorage.getItem(STORAGE_KEYS.webhookUrl) || DEFAULT_SHEET_WEBHOOK_URL,
+      backupWaPhone: localStorage.getItem(STORAGE_KEYS.backupWaPhone) || '',
       lastBill: null
     };
 
@@ -1161,73 +1133,10 @@
         localStorage.setItem(STORAGE_KEYS.openBills, JSON.stringify(state.openBills));
         localStorage.setItem(STORAGE_KEYS.activeBillId, state.activeBillId);
         localStorage.setItem(STORAGE_KEYS.seq, String(state.seq));
-        localStorage.setItem(STORAGE_KEYS.webhookUrl, state.webhookUrl);
+        localStorage.setItem(STORAGE_KEYS.backupWaPhone, state.backupWaPhone);
       } catch (e) {
         showToast('Storage full! Export JSON backup.');
       }
-    }
-
-    // ===== GOOGLE SHEETS WEBHOOK SYNC =====
-    function setSyncStatus(badge, text, color) {
-      const b = document.getElementById('syncStatusBadge');
-      const t = document.getElementById('syncStatusText');
-      if (b) {
-        b.textContent = badge;
-        b.style.color = color || '#4ade80';
-      }
-      if (t && text) {
-        t.innerHTML = text;
-      }
-    }
-
-    function saveWebhookUrl() {
-      const input = document.getElementById('webhookInput');
-      const url = (input.value || '').trim();
-      state.webhookUrl = url;
-      saveState();
-      if (url) {
-        setSyncStatus('Saved', 'Webhook URL saved. New bills & expenses will auto-sync.', '#4ade80');
-        showToast('Webhook URL saved!');
-      } else {
-        setSyncStatus('Paused', 'Webhook URL cleared. Data stays local only.', '#f87171');
-        showToast('Auto-sync paused');
-      }
-    }
-
-    async function sendToSheet(payload) {
-      const url = (state.webhookUrl || '').trim();
-      if (!url) return false;
-      setSyncStatus('Syncing…', 'Sending ' + (payload.type || 'record') + ' to Google Sheets…', '#ffd426');
-      try {
-        await fetch(url, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload)
-        });
-        const nowStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        setSyncStatus('Synced ✓', 'Last sync sent at <strong>' + nowStr + '</strong> (' + (payload.type || 'data') + ').', '#4ade80');
-        return true;
-      } catch (err) {
-        setSyncStatus('Offline', 'Could not reach Google Sheet. Saved locally on device.', '#f87171');
-        return false;
-      }
-    }
-
-    function testWebhookSync() {
-      if (!state.webhookUrl) {
-        showToast('Paste a webhook URL first!');
-        return;
-      }
-      const now = new Date();
-      sendToSheet({
-        type: 'ping',
-        businessDate: getBusinessDate(now),
-        timestamp: now.toLocaleString('en-IN'),
-        note: 'POS test ping'
-      }).then(function (ok) {
-        showToast(ok ? 'Test ping sent!' : 'Sync failed — check internet');
-      });
     }
 
     // ===== TOAST =====
@@ -1532,22 +1441,6 @@
       state.bills.unshift(bill);
       state.lastBill = bill;
 
-      // Live-sync bill to Google Sheets
-      sendToSheet({
-        type: 'bill',
-        id: bill.id,
-        billId: bill.id,
-        slot: bill.slot,
-        businessDate: bill.businessDate,
-        timestamp: bill.timestamp,
-        itemsSummary: bill.itemsSummary,
-        items: bill.items,
-        paymentMode: bill.paymentMode,
-        mode: bill.paymentMode,
-        total: bill.total,
-        amount: bill.total
-      });
-
       // Remove completed held bill slot, or clear B1 if it was the last one
       if (state.openBills.length > 1) {
         state.openBills = state.openBills.filter(function (b) { return b.id !== activeBill.id; });
@@ -1604,10 +1497,7 @@
       window.open('https://wa.me/' + target + '?text=' + encodeURIComponent(msg), '_blank');
     }
 
-    function copyLastBillText() {
-      const bill = state.lastBill;
-      if (!bill) return;
-      const text = formatBillText(bill);
+    function copyText(text, successMsg) {
       try {
         const ta = document.createElement('textarea');
         ta.value = text;
@@ -1618,10 +1508,78 @@
         ta.select();
         document.execCommand('copy');
         document.body.removeChild(ta);
-        showToast('Bill copied for print/share!');
+        showToast(successMsg);
       } catch (e) {
-        showToast('Unable to copy bill');
+        showToast('Unable to copy text');
       }
+    }
+
+    function copyLastBillText() {
+      const bill = state.lastBill;
+      if (!bill) return;
+      copyText(formatBillText(bill), 'Bill copied for print/share!');
+    }
+
+    // ===== DAILY WHATSAPP BACKUP =====
+    function saveBackupWaPhone() {
+      const el = document.getElementById('backupWaPhone');
+      state.backupWaPhone = (el.value || '').replace(/\D/g, '').slice(-10);
+      el.value = state.backupWaPhone;
+      saveState();
+      showToast(state.backupWaPhone ? 'Backup number saved!' : 'Backup number cleared');
+    }
+
+    function buildDailyBackupText() {
+      const bDate = getBusinessDate();
+      const tBills = state.bills.filter(function (b) { return b.businessDate === bDate; });
+      const tExp = state.expenses.filter(function (e) { return e.businessDate === bDate; });
+
+      const sales = tBills.reduce(function (s, b) { return s + Number(b.total); }, 0);
+      const cash = tBills.filter(function (b) { return b.paymentMode === 'Cash'; }).reduce(function (s, b) { return s + Number(b.total); }, 0);
+      const upi = tBills.filter(function (b) { return b.paymentMode === 'UPI'; }).reduce(function (s, b) { return s + Number(b.total); }, 0);
+      const expSum = tExp.reduce(function (s, e) { return s + Number(e.amount); }, 0);
+      const profit = sales - expSum;
+
+      const lines = [
+        '*FRIES DELIGHT — DAILY REPORT* 🍟',
+        'Shift Date: ' + bDate,
+        '------------------------',
+        'Bills: ' + tBills.length,
+        'Total Sales: ₹' + sales,
+        '• Cash: ₹' + cash,
+        '• UPI: ₹' + upi,
+        'Expenses: ₹' + expSum.toFixed(0),
+        '*Net Profit: ' + (profit < 0 ? '-' : '') + '₹' + Math.abs(profit).toFixed(0) + '*'
+      ];
+
+      if (tExp.length) {
+        lines.push('------------------------');
+        lines.push('*Expenses:*');
+        tExp.forEach(function (e) {
+          lines.push('• ' + e.category + ' (' + e.note + '): ₹' + Number(e.amount).toFixed(0));
+        });
+      }
+
+      if (tBills.length) {
+        lines.push('------------------------');
+        lines.push('*Bills:*');
+        tBills.forEach(function (b) {
+          lines.push('• ' + b.id + ' [' + b.paymentMode + '] ₹' + b.total + ' — ' + b.itemsSummary);
+        });
+      }
+
+      return lines.join('\n');
+    }
+
+    function sendDailyBackupWA() {
+      const digits = (document.getElementById('backupWaPhone').value || state.backupWaPhone || '').replace(/\D/g, '');
+      const target = digits ? ('91' + digits.slice(-10)) : '';
+      const msg = buildDailyBackupText();
+      window.open('https://wa.me/' + target + '?text=' + encodeURIComponent(msg), '_blank');
+    }
+
+    function copyDailyBackupText() {
+      copyText(buildDailyBackupText(), 'Daily report copied!');
     }
 
     // ===== EXPENSES =====
@@ -1644,17 +1602,6 @@
       };
       state.expenses.unshift(exp);
       saveState();
-
-      // Live-sync expense to Google Sheets
-      sendToSheet({
-        type: 'expense',
-        id: exp.id,
-        businessDate: exp.businessDate,
-        timestamp: exp.timestamp,
-        category: exp.category,
-        note: exp.note,
-        amount: exp.amount
-      });
 
       amtInput.value = '';
       document.getElementById('expNote').value = '';
@@ -1700,7 +1647,7 @@
         openBills: state.openBills,
         activeBillId: state.activeBillId,
         seq: state.seq,
-        webhookUrl: state.webhookUrl
+        backupWaPhone: state.backupWaPhone
       };
       downloadFile(JSON.stringify(payload, null, 2), 'fries-delight-backup-' + getBusinessDate() + '.json', 'application/json');
       showToast('JSON backup exported!');
@@ -1726,8 +1673,8 @@
             state.activeBillId = state.openBills[0].id;
           }
           if (typeof parsed.seq === 'number' && parsed.seq >= 1001) state.seq = parsed.seq;
-          if (typeof parsed.webhookUrl === 'string' && parsed.webhookUrl.trim()) {
-            state.webhookUrl = parsed.webhookUrl.trim();
+          if (typeof parsed.backupWaPhone === 'string') {
+            state.backupWaPhone = parsed.backupWaPhone.replace(/\D/g, '').slice(-10);
           }
           saveState();
           renderAll();
@@ -1770,9 +1717,9 @@
       document.getElementById('expDateLabel').textContent = bDate;
       document.getElementById('pnlDateLabel').textContent = bDate;
 
-      const webhookEl = document.getElementById('webhookInput');
-      if (webhookEl && document.activeElement !== webhookEl) {
-        webhookEl.value = state.webhookUrl;
+      const backupWaEl = document.getElementById('backupWaPhone');
+      if (backupWaEl && document.activeElement !== backupWaEl) {
+        backupWaEl.value = state.backupWaPhone;
       }
 
       renderCartDock();
